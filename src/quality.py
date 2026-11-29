@@ -3,12 +3,24 @@ import pandas as pd
 
 
 def clean_record(record: dict) -> dict:
-    cleaned_name = " ".join(str(record["name"]).strip().split())
-    cleaned_email = str(record["email"]).strip().lower()
+    address = record.get("address")
+    city = ""
+    if isinstance(address, dict):
+        city = str(address.get("city") or "")
+    elif "city" in record:
+        city = str(record.get("city") or "")
+
+    cleaned_name = " ".join(str(record.get("name") or "").strip().split())
+    cleaned_username = " ".join(str(record.get("username") or "").strip().split())
+    cleaned_email = str(record.get("email") or "").strip().lower()
+    cleaned_city = " ".join(city.strip().split())
+
     return {
         "id": int(record["id"]),
         "name": cleaned_name,
+        "username": cleaned_username,
         "email": cleaned_email,
+        "city": cleaned_city,
     }
 
 
@@ -17,7 +29,7 @@ def run_ge_checks(records: list[dict]) -> dict:
         return {
             "passed": False,
             "failed_expectations": ["no_valid_records"],
-            "total_expectations": 3,
+            "total_expectations": 4,
         }
 
     df = pd.DataFrame(records)
@@ -32,6 +44,9 @@ def run_ge_checks(records: list[dict]) -> dict:
     )
     suite.add_expectation(
         gx.expectations.ExpectColumnValuesToBeUnique(column="id")
+    )
+    suite.add_expectation(
+        gx.expectations.ExpectColumnValuesToBeBetween(column="id", min_value=1)
     )
     suite.add_expectation(
         gx.expectations.ExpectColumnValuesToNotBeNull(column="email")

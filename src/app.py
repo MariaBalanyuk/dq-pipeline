@@ -1,7 +1,7 @@
-import os
+﻿import os
 import psycopg
 import requests
-from pydantic import BaseModel, EmailStr, ValidationError
+from pydantic import BaseModel, EmailStr, Field, ValidationError, field_validator
 
 try:
     from src.logger import get_logger
@@ -14,9 +14,33 @@ logger = get_logger("dq_pipeline")
 
 
 class UserRecord(BaseModel):
-    id: int
+    id: int = Field(gt=0)
     name: str
+    username: str = ""
     email: EmailStr
+    city: str = ""
+
+    @field_validator("name")
+    @classmethod
+    def name_must_not_be_empty(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("name cannot be empty")
+        return value
+
+
+def extract_user_payload(item: dict) -> dict:
+    address = item.get("address")
+    city = item.get("city", "")
+    if isinstance(address, dict) and address.get("city"):
+        city = address["city"]
+
+    return {
+        "id": item.get("id"),
+        "name": item.get("name"),
+        "username": item.get("username", ""),
+        "email": item.get("email"),
+        "city": city,
+    }
 
 
 def save_to_db(records: list[dict], db_url: str) -> None:
@@ -26,18 +50,32 @@ def save_to_db(records: list[dict], db_url: str) -> None:
                 CREATE TABLE IF NOT EXISTS users (
                     id INTEGER PRIMARY KEY,
                     name TEXT NOT NULL,
-                    email TEXT NOT NULL
+                    username TEXT NOT NULL DEFAULT '',
+                    email TEXT NOT NULL,
+                    city TEXT NOT NULL DEFAULT ''
                 )
             """)
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT NOT NULL DEFAULT ''")
+            cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT ''")
             for row in records:
                 cur.execute(
                     """
-                    INSERT INTO users (id, name, email)
-                    VALUES (%s, %s, %s)
+                    INSERT INTO users (id, name, username, email, city)
+                    VALUES (%s, %s, %s, %s, %s)
                     ON CONFLICT (id) DO UPDATE
-                    SET name = EXCLUDED.name, email = EXCLUDED.email
+                    SET
+                        name = EXCLUDED.name,
+                        username = EXCLUDED.username,
+                        email = EXCLUDED.email,
+                        city = EXCLUDED.city
                     """,
-                    (row["id"], row["name"], row["email"]),
+                    (
+                        row["id"],
+                        row["name"],
+                        row["username"],
+                        row["email"],
+                        row["city"],
+                    ),
                 )
         conn.commit()
 
@@ -56,7 +94,8 @@ def main() -> None:
 
     for item in raw_items:
         try:
-            record = UserRecord(**item)
+            payload = extract_user_payload(item)
+            record = UserRecord(**payload)
             cleaned = clean_record(record.model_dump())
             valid_cleaned.append(cleaned)
         except ValidationError:

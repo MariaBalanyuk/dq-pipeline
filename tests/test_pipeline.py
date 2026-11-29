@@ -8,35 +8,58 @@ if str(ROOT_DIR) not in sys.path:
 import pytest
 from pydantic import ValidationError
 
-from src.app import UserRecord
+from src.app import UserRecord, extract_user_payload
 from src.quality import clean_record, run_ge_checks
 
 
 def test_user_record_valid():
-    user = UserRecord(id=1, name="Leanne Graham", email="Sincere@april.biz")
+    raw_api_item = {
+        "id": 1,
+        "name": "Leanne Graham",
+        "username": "Bret",
+        "email": "Sincere@april.biz",
+        "address": {"city": "Gwenborough"},
+    }
+    payload = extract_user_payload(raw_api_item)
+    user = UserRecord(**payload)
     assert user.id == 1
     assert user.name == "Leanne Graham"
+    assert user.city == "Gwenborough"
 
 
-def test_user_record_invalid_email():
+def test_user_record_invalid_email_or_empty_name():
     with pytest.raises(ValidationError):
         UserRecord(id=2, name="Bad Email User", email="not-an-email")
 
+    with pytest.raises(ValidationError):
+        UserRecord(id=3, name="   ", email="user@example.com")
+
+    with pytest.raises(ValidationError):
+        UserRecord(id=0, name="Zero ID", email="user@example.com")
+
 
 def test_clean_record_normalizes_text():
-    raw = {"id": "7", "name": "  John   Doe  ", "email": "  John.Doe@Example.COM  "}
+    raw = {
+        "id": "7",
+        "name": "  John   Doe  ",
+        "username": "  jdoe  ",
+        "email": "  John.Doe@Example.COM  ",
+        "city": "  Kyiv  ",
+    }
     cleaned = clean_record(raw)
     assert cleaned == {
         "id": 7,
         "name": "John Doe",
+        "username": "jdoe",
         "email": "john.doe@example.com",
+        "city": "Kyiv",
     }
 
 
 def test_ge_checks_pass_on_unique_records():
     rows = [
-        {"id": 1, "name": "Alice", "email": "alice@example.com"},
-        {"id": 2, "name": "Bob", "email": "bob@example.com"},
+        {"id": 1, "name": "Alice", "username": "alice", "email": "alice@example.com", "city": "Kyiv"},
+        {"id": 2, "name": "Bob", "username": "bob", "email": "bob@example.com", "city": "Lviv"},
     ]
     report = run_ge_checks(rows)
     assert report["passed"] is True
@@ -45,8 +68,8 @@ def test_ge_checks_pass_on_unique_records():
 
 def test_ge_checks_fail_on_duplicate_id():
     rows = [
-        {"id": 1, "name": "Alice", "email": "alice@example.com"},
-        {"id": 1, "name": "Duplicate Alice", "email": "dup@example.com"},
+        {"id": 1, "name": "Alice", "username": "alice", "email": "alice@example.com", "city": "Kyiv"},
+        {"id": 1, "name": "Duplicate Alice", "username": "dup", "email": "dup@example.com", "city": "Odesa"},
     ]
     report = run_ge_checks(rows)
     assert report["passed"] is False
