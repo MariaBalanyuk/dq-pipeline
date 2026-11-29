@@ -1,0 +1,31 @@
+import requests
+from pydantic import BaseModel, EmailStr, ValidationError
+
+class UserRecord(BaseModel):
+id: int
+name: str
+email: EmailStr
+
+def main():
+url = "https://jsonplaceholder.typicode.com/users"
+response = requests.get(url, timeout=10)
+response.raise_for_status()
+raw_items = response.json()
+
+valid = []
+invalid = []
+
+for item in raw_items:
+try:
+record = UserRecord(**item)
+valid.append(record.model_dump())
+except ValidationError as err:
+invalid.append({"raw": item, "error": str(err)})
+
+print(f"Отримано записів: {len(raw_items)}")
+print(f"Валідних: {len(valid)}, з помилками: {len(invalid)}")
+if valid:
+print("Перший запис:", valid[0])
+
+if name == "main":
+main()

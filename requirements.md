@@ -1,0 +1,6 @@
+requests
+
+pydantic
+
+psycopg\[binary]
+

@@ -1,0 +1,6 @@
+﻿requests
+pydantic[email]
+psycopg[binary]
+pandas
+great-expectations
+pytest
